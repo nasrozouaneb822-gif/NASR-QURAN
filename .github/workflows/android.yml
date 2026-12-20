@@ -15,10 +15,9 @@ uses: actions/checkout@v4
 
   - name: Extract project
     run: |
-      set -euo pipefail
+      set -e
       mkdir -p "$RUNNER_TEMP/nasr"
       unzip -q NASR-QURAN-Project.zip -d "$RUNNER_TEMP/nasr"
-
       PROJECT_DIR=$(find "$RUNNER_TEMP/nasr" -type f -name package.json -not -path '*/node_modules/*' -printf '%h\n' | head -n 1)
       test -n "$PROJECT_DIR"
       echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
@@ -46,20 +45,13 @@ uses: actions/checkout@v4
 
   - name: Prepare web files
     run: |
-      set -euo pipefail
-      WEB_DIR=$(node -p "require('./capacitor.config.json').webDir || 'www'")
-      if [ ! -d "$WEB_DIR" ]; then
-        if [ -d WWW ]; then
-          mkdir -p "$WEB_DIR"
-          cp -r WWW/. "$WEB_DIR/"
-        else
-          echo "Web directory not found: $WEB_DIR"
-          exit 1
-        fi
+      set -e
+      if [ -d WWW ] && [ ! -d www ]; then
+        cp -r WWW www
       fi
-      test -s "$WEB_DIR/index.html"
-      test -s "$WEB_DIR/app.js"
-      test -s "$WEB_DIR/styles.css"
+      test -s www/index.html
+      test -s www/app.js
+      test -s www/styles.css
     working-directory: ${{ env.PROJECT_DIR }}
 
   - name: Sync Capacitor

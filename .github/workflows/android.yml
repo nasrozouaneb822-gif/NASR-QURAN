@@ -1,0 +1,80 @@
+name: NASR QURAN Android APK
+
+on:
+workflow_dispatch:
+
+permissions:
+contents: read
+
+jobs:
+build:
+runs-on: ubuntu-latest
+steps:
+- name: Checkout repository
+uses: actions/checkout@v4
+
+  - name: Extract project
+    run: |
+      set -euo pipefail
+      mkdir -p "$RUNNER_TEMP/nasr"
+      unzip -q NASR-QURAN-Project.zip -d "$RUNNER_TEMP/nasr"
+
+      PROJECT_DIR=$(find "$RUNNER_TEMP/nasr" -type f -name package.json -not -path '*/node_modules/*' -printf '%h\n' | head -n 1)
+      test -n "$PROJECT_DIR"
+      echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+  - name: Setup Node.js
+    uses: actions/setup-node@v4
+    with:
+      node-version: 22
+
+  - name: Setup Java
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: 17
+
+  - name: Setup Android SDK
+    uses: android-actions/setup-android@v3
+
+  - name: Install Android SDK
+    run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+
+  - name: Install dependencies
+    run: npm ci
+    working-directory: ${{ env.PROJECT_DIR }}
+
+  - name: Prepare web files
+    run: |
+      set -euo pipefail
+      WEB_DIR=$(node -p "require('./capacitor.config.json').webDir || 'www'")
+      if [ ! -d "$WEB_DIR" ]; then
+        if [ -d WWW ]; then
+          mkdir -p "$WEB_DIR"
+          cp -r WWW/. "$WEB_DIR/"
+        else
+          echo "Web directory not found: $WEB_DIR"
+          exit 1
+        fi
+      fi
+      test -s "$WEB_DIR/index.html"
+      test -s "$WEB_DIR/app.js"
+      test -s "$WEB_DIR/styles.css"
+    working-directory: ${{ env.PROJECT_DIR }}
+
+  - name: Sync Capacitor
+    run: npx cap sync android
+    working-directory: ${{ env.PROJECT_DIR }}
+
+  - name: Build APK
+    run: |
+      chmod +x ./gradlew
+      ./gradlew --no-daemon assembleDebug
+    working-directory: ${{ env.PROJECT_DIR }}/android
+
+  - name: Upload APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: NASR-QURAN-APK
+      path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+      if-no-files-found: error
